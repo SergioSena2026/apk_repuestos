@@ -1,98 +1,136 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Button, FlatList, StyleSheet, Text, View } from 'react-native';
 
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
+// IMPORTACIONES ESTRUCTURADAS
+import RepuestoItem from '@/components/RepuestoItem';
+import EstadoCarga from '@/components/EstadoCarga';
+import SearchBar from '@/components/SearchBar';
+import { obtenerRepuestos } from '@/services/repuestosApi';
+import { Repuesto } from '@/types/Repuesto';
 
-export default function HomeScreen() {
+export default function InventarioScreen() {
+  const [repuestos, setRepuestos] = useState<Repuesto[]>([]);
+  const [repuestosFiltrados, setRepuestosFiltrados] = useState<Repuesto[]>([]);
+  const [textoBusqueda, setTextoBusqueda] = useState('');
+  const [cargando, setCargando] = useState(false);
+  const [error, setError] = useState('');
+
+  // Carga inicial desde el servidor Apache de XAMPP
+  const cargarInventario = async () => {
+    setCargando(true);
+    setError('');
+
+    try {
+      const datos = await obtenerRepuestos();
+      setRepuestos(datos);
+      setRepuestosFiltrados(datos);
+    } catch (e) {
+      const mensaje = e instanceof Error ? e.message : 'Error desconocido';
+      setError(`No fue posible consultar la API PHP: ${mensaje}`);
+    } finally {
+      setCargando(false);
+    }
+  };
+
+  useEffect(() => {
+    void cargarInventario();
+  }, []);
+
+  // Función de búsqueda
+  const buscarRepuestos = () => {
+    const termino = textoBusqueda.trim().toLowerCase();
+
+    if (!termino) {
+      setRepuestosFiltrados(repuestos);
+      return;
+    }
+
+    const resultado = repuestos.filter((repuesto) => {
+      const nombre = (repuesto.nombre_repuesto ?? '').toLowerCase();
+      return nombre.includes(termino);
+    });
+
+    setRepuestosFiltrados(resultado);
+  };
+
+  // Restablece la barra y vuelve a mostrar toda la lista
+  const limpiarBusqueda = () => {
+    setTextoBusqueda('');
+    setRepuestosFiltrados(repuestos);
+  };
+
   return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction title="Action" icon="cube" onPress={() => alert('Action pressed')} />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert('Share pressed')}
-            />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert('Delete pressed')}
-              />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
+    <View style={styles.contenedor}>
+      <Text style={styles.titulo}>Consulta de repuestos</Text>
+      <Text style={styles.subtitulo}>React Native + API PHP + MySQL</Text>
 
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
+      <SearchBar
+        valor={textoBusqueda}
+        onCambiarValor={setTextoBusqueda}
+        onBuscar={buscarRepuestos}
+        onLimpiar={limpiarBusqueda}
+      />
+
+      <View style={styles.recargar}>
+        <Button title="Recargar desde API" onPress={cargarInventario} />
+      </View>
+
+      {error ? <Text style={styles.error}>{error}</Text> : null}
+      <EstadoCarga visible={cargando} mensaje="Cargando repuestos..." />
+
+      {!cargando && (
+        <Text style={styles.contador}>Total de resultados: {repuestosFiltrados.length}</Text>
+      )}
+
+      <FlatList
+        data={repuestosFiltrados}
+        keyExtractor={(item, index) => String(item.id ?? index)}
+        renderItem={({ item }) => <RepuestoItem repuesto={item} />}
+        ListEmptyComponent={
+          !cargando ? <Text style={styles.vacio}>No hay repuestos para mostrar.</Text> : null
+        }
+        contentContainerStyle={styles.lista}
+      />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  titleContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
+  contenedor: {
+    flex: 1,
+    backgroundColor: '#f8fafc',
+    paddingTop: 56,
+    paddingHorizontal: 16,
   },
-  stepContainer: {
-    gap: 8,
+  titulo: {
+    fontSize: 24,
+    fontWeight: '700',
+    color: '#0f172a',
+    marginBottom: 4,
+  },
+  subtitulo: {
+    color: '#334155',
+    marginBottom: 16,
+  },
+  recargar: {
+    marginBottom: 12,
+  },
+  contador: {
+    marginBottom: 10,
+    color: '#1e293b',
+    fontWeight: '600',
+  },
+  lista: {
+    paddingBottom: 20,
+  },
+  error: {
+    color: '#b91c1c',
     marginBottom: 8,
   },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
-    position: 'absolute',
+  // Corrección realizada aquí: Separamos correctamente la alineación del color del texto
+  vacio: {
+    textAlign: 'center',
+    color: '#475569',
+    marginTop: 20,
   },
 });
